@@ -1,0 +1,205 @@
+import json
+import csv
+from datetime import datetime
+from collections import defaultdict
+
+DATA_FILE = 'workouts.json'
+
+def load_data():
+    try:
+        with open(DATA_FILE, 'r') as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return []
+    
+def save_data(data):
+    with open(DATA_FILE, 'w') as f:
+        json.dump(data, f, indent=2)
+        
+def calculate_calories(exercise_type, duration_minutes):
+    calories_per_minute = {
+        "boxing":12,
+        "mma":13,
+        "cardio":15
+    }
+    return calories_per_minute.get(exercise_type.lower(), 8) * duration_minutes
+
+def log_workout():
+    exercise_type = input("Enter workout type (boxing/mma/cardio):").strip().lower()
+    duration = int(input("Enter duration in minutes: "))
+    date = input("Enter date (DD-MM-YYYY) or press Enter for today:").strip()
+    
+    if not date:
+        date = datetime.today().strftime('%d-%m-%Y')
+        
+    calories = calculate_calories(exercise_type, duration)
+    entry = {
+        "date": date,
+        "type": exercise_type,
+        "duration": duration,
+        "calories": calories
+    } 
+    
+    data = load_data()
+    data.sort(key=lambda x: datetime.strptime(x['date'], "%d-%m-%Y"))
+    data.append(entry)
+    save_data(data)
+    print(f"Workout logged: {entry}")
+    
+def view_workouts():
+    data = load_data()
+    for entry in data:
+        print(f"{entry['date']} - {entry['type'].capitalize()} - {entry['duration']} min - {entry['calories']} cal")
+        
+def show_weekly_stats():
+    data = load_data()
+    weekly_stats = defaultdict(lambda: {"duration": 0, "calories": 0})
+
+    for entry in data:
+        try:
+            date_obj = datetime.strptime(entry["date"], "%d-%m-%Y")
+        except ValueError:
+            continue  # skip entries with invalid date format
+        year, week, _ = date_obj.isocalendar()
+        key = f"{year}-W{week}"
+        weekly_stats[key]["duration"] += entry["duration"]
+        weekly_stats[key]["calories"] += entry["calories"]
+
+    print("\n--- Weekly Stats ---")
+    for week in sorted(weekly_stats):
+        stats = weekly_stats[week]
+        print(f"{week}: {stats['duration']} min, {stats['calories']} cal")
+        
+def filter_workouts():
+    data = load_data()
+    if not data:
+        print("No workouts to filter.")
+        return
+
+    print("\nFilter by:")
+    print("1. Workout Type")
+    print("2. Date (DD-MM-YYYY)")
+    choice = input("Choose filter option (1 or 2): ").strip()
+
+    if choice == '1':
+        workout_type = input("Enter workout type to filter by (boxing/mma/cardio): ").strip().lower()
+        filtered = [entry for entry in data if entry['type'].lower() == workout_type]
+    elif choice == '2':
+        date = input("Enter date to filter by (DD-MM-YYYY): ").strip()
+        filtered = [entry for entry in data if entry['date'] == date]
+    else:
+        print("Invalid filter option.")
+        return
+
+    if not filtered:
+        print("No matching workouts found.")
+    else:
+        print("\n--- Filtered Workouts ---")
+        for entry in filtered:
+            print(f"{entry['date']} - {entry['type'].capitalize()} - {entry['duration']} min - {entry['calories']} cal")
+                            
+def edit_or_delete_workout():
+    data = load_data()
+    if not data:
+        print("No workouts to edit or delete.")
+        return
+
+    print("\n--- All Workouts ---")
+    for i, entry in enumerate(data, 1):
+        print(f"{i}. {entry['date']} - {entry['type'].capitalize()} - {entry['duration']} min - {entry['calories']} cal")
+
+    try:
+        index = int(input("Enter the number of the workout to edit/delete: ")) - 1
+        if index < 0 or index >= len(data):
+            print("Invalid selection.")
+            return
+    except ValueError:
+        print("Invalid input.")
+        return
+
+    print("1. Edit")
+    print("2. Delete")
+    action = input("Choose action: ").strip()
+
+    if action == '1':
+        print("Leave field blank to keep current value.")
+        new_type = input(f"New type (current: {data[index]['type']}): ").strip().lower()
+        new_duration = input(f"New duration in minutes (current: {data[index]['duration']}): ").strip()
+        new_date = input(f"New date (DD-MM-YYYY) (current: {data[index]['date']}): ").strip()
+
+        if new_type:
+            data[index]['type'] = new_type
+        if new_duration.isdigit():
+            data[index]['duration'] = int(new_duration)
+        if new_date:
+            data[index]['date'] = new_date
+
+        # Recalculate calories
+        data[index]['calories'] = calculate_calories(data[index]['type'], data[index]['duration'])
+
+        print("Workout updated.")
+    elif action == '2':
+        deleted = data.pop(index)
+        print(f"Deleted: {deleted['date']} - {deleted['type']}")
+
+    else:
+        print("Invalid action.")
+        return
+
+    save_data(data)
+    
+def export_to_csv():
+    data = load_data()
+    if not data:
+        print("No workouts to export.")
+        return
+    
+    filename = input("Enter filename (default: workouts.csv): ").strip()
+
+    if not filename:
+        filename = 'workouts.csv'
+    
+    elif not filename.endswith('.csv'):
+        filename += '.csv'
+        
+    try:
+        with open(filename, 'w', newline = '')as f:
+            writer = csv.DictWriter(f, fieldnames=["date", "type", "duration", "calories"])
+            writer.writeheader()
+            writer.writerows(data)
+        print(f"Workouts exported to {filename}")
+    except Exception as e:
+        print(f"failed to export: {e}")
+                            
+            
+def main():
+    while True:
+        print("\n--- Fitness Tracker --- ")
+        print("1. Log workout")
+        print("2. View workouts")
+        print("3. Exit")
+        print("4. View Weekly Stats")
+        print("5. Filter Workouts" )
+        print("6. Edit or Delete Workouts")
+        print("7. Export to CSV")  
+
+        choice = input("Choose an option: ")
+        if choice == '1':
+            log_workout()
+        elif choice == '2':
+            view_workouts()
+        elif choice == '3':
+            break
+        elif choice == '4':
+            show_weekly_stats()
+        elif choice == '5':
+            filter_workouts()
+        elif choice == '6':
+            edit_or_delete_workout()
+        elif choice == '7':
+            export_to_csv()              
+        else:
+            print("Invalid choice.")
+            
+if __name__ == "__main__":
+    main()
